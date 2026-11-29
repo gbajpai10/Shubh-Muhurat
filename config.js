@@ -8,3 +8,6 @@ export const firebaseConfig = {
   messagingSenderId: "340883106410",
   appId: "1:340883106410:web:387166592acba844feb813"
 };
+
+// Super admin accounts (Firebase Auth UIDs). Must match isAdmin() in firestore.rules.
+export const ADMIN_UIDS = ['Cppv2Hjl8PclYrx8vjIO1PwRtZI3'];

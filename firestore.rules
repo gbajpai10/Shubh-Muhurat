@@ -5,6 +5,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
+    // Super admin: can read everything, change nothing. Keep in sync with ADMIN_UIDS in config.js.
+    function isAdmin() { return signedIn() && request.auth.uid in ['Cppv2Hjl8PclYrx8vjIO1PwRtZI3']; }
     function wedding(wid) { return get(/databases/$(database)/documents/weddings/$(wid)).data; }
     function memberOf(wid) {
       return signedIn() && exists(/databases/$(database)/documents/weddings/$(wid))
@@ -29,7 +31,7 @@ service cloud.firestore {
           && after.members[request.auth.uid].role == 'editor';
       }
 
-      allow read: if isMember();
+      allow read: if isMember() || isAdmin();
       allow create: if signedIn()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.memberIds == [request.auth.uid]
@@ -45,13 +47,15 @@ service cloud.firestore {
 
       // Planner data: family members only.
       match /{col}/{id} {
-        allow read, write: if col in ['events', 'guests', 'vendors', 'tasks', 'payments', 'gifts', 'lenadena', 'photos'] && memberOf(wid);
+        allow read: if col in ['events', 'guests', 'vendors', 'tasks', 'payments', 'gifts', 'lenadena', 'photos'] && (memberOf(wid) || isAdmin());
+        allow write: if col in ['events', 'guests', 'vendors', 'tasks', 'payments', 'gifts', 'lenadena', 'photos'] && memberOf(wid);
       }
 
       // One document per invited guest, opened by the unguessable token in their RSVP link.
       match /rsvp/{token} {
         allow get: if true;
-        allow list, create, delete: if memberOf(wid);
+        allow list: if memberOf(wid) || isAdmin();
+        allow create, delete: if memberOf(wid);
         allow update: if memberOf(wid) || guestReply();
 
         function guestReply() {
@@ -64,6 +68,15 @@ service cloud.firestore {
             && d.respondedAt == request.time;
         }
       }
+    }
+
+    // One small profile per account, for the admin's user list.
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'provider', 'createdAt', 'lastSeen']);
+      allow delete: if signedIn() && request.auth.uid == uid;
     }
 
     // Invite codes → wedding id. Readable one code at a time (no listing), so codes can't be enumerated.

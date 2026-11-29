@@ -1,9 +1,9 @@
-import { firebaseConfig } from './config.js';
+import { firebaseConfig, ADMIN_UIDS } from './config.js';
 import { RIVAAZ, TEMPLATE_NAME, templateFor } from './rivaaz.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, createUserWithEmailAndPassword,
   signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signOut, deleteUser } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, getDoc, getDocs, onSnapshot, query, where,
+import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, getDoc, getDocs, getCountFromServer, onSnapshot, query, where,
   writeBatch, arrayUnion, arrayRemove, deleteField, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 /* ================= helpers ================= */
@@ -58,7 +58,7 @@ const ALLCOLS = [...SUBS, 'photos'];
 
 /* ================= state ================= */
 let auth, db, user = null, weddings = [], wid = null, W = null, unsubs = [], wUnsub = null, pendingJoin = null, pendingOpen = null, pendingCheckin = null;
-let view = 'loading', route = { tab: 'home' }, authMode = 'in', busy = false;
+let view = 'loading', route = { tab: 'home' }, authMode = 'in', busy = false, ro = false, adminData = null, adminQ = '', adminTab = 'weddings';
 let gq = '', gside = 'all', gstat = 'all', topen = true, rvFilter = 'all', giftQ = '', queue = null, importList = null;
 let S = { events: {}, guests: {}, vendors: {}, tasks: {}, rsvp: {}, payments: {}, gifts: {}, lenadena: {} }, loaded = new Set();
 {
@@ -80,9 +80,11 @@ const appUrl = q => new URL(q, location.href).href;
 const rsvpUrl = g => appUrl('rsvp.html?w=' + encodeURIComponent(wid) + '&t=' + encodeURIComponent(g.token));
 const joinUrl = () => appUrl('./?join=' + encodeURIComponent(W.joinCode));
 const wref = (col, id) => doc(db, 'weddings', wid, col, id);
-const put = (col, id, obj) => setDoc(wref(col, id), obj).catch(fail);
-const upd = (col, id, obj) => updateDoc(wref(col, id), obj).catch(fail);
-const del = (col, id) => deleteDoc(wref(col, id)).catch(fail);
+const roBlock = () => { if (ro) { toast('Admin view is read-only.'); return true; } return false; };
+const put = (col, id, obj) => roBlock() ? Promise.resolve() : setDoc(wref(col, id), obj).catch(fail);
+const upd = (col, id, obj) => roBlock() ? Promise.resolve() : updateDoc(wref(col, id), obj).catch(fail);
+const del = (col, id) => roBlock() ? Promise.resolve() : deleteDoc(wref(col, id)).catch(fail);
+const isAdmin = () => !!user && (ADMIN_UIDS || []).includes(user.uid);
 const payFor = vid => arr('payments').filter(p => p.vendorId === vid);
 const vPaid = v => (+v.paid || 0) + sum(payFor(v.id).filter(p => p.status !== 'due'), p => p.amount);
 const vDueSched = v => payFor(v.id).filter(p => p.status === 'due');
@@ -97,7 +99,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PASTE')) {
   onAuthStateChanged(auth, u => {
     user = u; closeWedding(); if (wUnsub) { wUnsub(); wUnsub = null; }
     if (!u) { weddings = []; view = 'auth'; render(); return; }
-    view = 'loading'; render(); watchWeddings();
+    view = 'loading'; render(); watchWeddings(); touchProfile(u);
   });
 }
 
@@ -111,6 +113,8 @@ function watchWeddings() {
       else { pendingCheckin = null; toast('That check-in code is for a wedding you’re not a member of.'); }
     }
     if (pendingOpen && weddings.some(w => w.id === pendingOpen)) { const p = pendingOpen; pendingOpen = null; openWedding(p); return; }
+    if (wid && ro) { render(); return; }
+    if (view === 'admin') return;
     if (wid) {
       W = weddings.find(w => w.id === wid) || null;
       if (!W) { closeWedding(); view = 'picker'; toast('You no longer have access to that wedding.'); }
@@ -122,9 +126,11 @@ function watchWeddings() {
   }, e => { console.error(e); view = 'picker'; render(); toast("Couldn't load your weddings."); });
 }
 
-function openWedding(id) {
+function openWedding(id, readOnly = false) {
   closeWedding();
-  wid = id; W = weddings.find(w => w.id === id) || null; ls.set('sm-wedding', id);
+  ro = readOnly; wid = id; W = weddings.find(w => w.id === id) || (adminData && adminData.weddings.find(w => w.id === id)) || null;
+  if (!ro) ls.set('sm-wedding', id);
+  document.body.classList.toggle('ro', ro);
   view = 'app'; route = { tab: 'home' }; $('#app').dataset.v = '';
   for (const c of SUBS) unsubs.push(onSnapshot(collection(db, 'weddings', id, c), s => {
     const o = {}; s.forEach(d => { o[d.id] = d.data(); }); S[c] = o; loaded.add(c); render();
@@ -133,7 +139,7 @@ function openWedding(id) {
   render();
 }
 function closeWedding() {
-  unsubs.forEach(f => f()); unsubs = []; wid = null; W = null; loaded = new Set(); queue = null;
+  unsubs.forEach(f => f()); unsubs = []; wid = null; W = null; loaded = new Set(); queue = null; ro = false; document.body.classList.remove('ro');
   S = { events: {}, guests: {}, vendors: {}, tasks: {}, rsvp: {}, payments: {}, gifts: {}, lenadena: {} };
 }
 
@@ -149,6 +155,7 @@ function rsvpDoc(gid, g, prev, evMap = S.events, w = W) {
     rsvp: prev?.rsvp || {}, count: prev?.count ?? (g.count || 1), food: prev?.food || g.food || 'veg', note: prev?.note || '', respondedAt: prev?.respondedAt || null };
 }
 async function syncRsvps(evMap = S.events, w = W) {
+  if (ro) return;
   const ops = [];
   for (const g of arr('guests')) {
     if (!g.token) continue;
@@ -201,6 +208,7 @@ function vPicker() {
   <div class="card"><h2>Join your family’s wedding</h2><p class="note">Ask whoever set it up for the 8-letter code (Settings → Family &amp; access).</p><form id="f-join">
   <label class="fld"><span>Invite code</span><input name="code" required autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;letter-spacing:.1em"></label>
   <div class="actions"><button class="btn alt">Join</button></div></form></div>
+  ${isAdmin() ? '<div class="actions"><button class="btn gold" data-act="admin">Super admin</button></div>' : ''}
   <p class="foot"><button class="link" data-act="signout">Sign out</button> · <a href="privacy.html">Privacy</a></p></main>`;
 }
 
@@ -548,6 +556,7 @@ function vMore() {
   ${tile('lenadena', 'Lena-dena register', 'What each family gave, and what you have given them')}
   ${tile('rooms', 'Rooms &amp; pickups', `${arr('guests').filter(g => g.stay).length} families need a room`)}
   ${tile('tasks', 'Checklist', `${ts.filter(t => !t.done).length} of ${ts.length} left`)}
+  ${isAdmin() && !ro ? '<button class="row" data-act="admin"><div class="main"><div class="t">Super admin</div><div class="m">All weddings and users on Shubh Muhurat</div></div><span aria-hidden="true">›</span></button>' : ''}
   <button class="row" data-act="settings"><div class="main"><div class="t">Settings &amp; family access</div><div class="m">Wedding details, invite code, messages, account</div></div><span aria-hidden="true">›</span></button>
   </div><p class="foot"><a href="privacy.html">Privacy</a></p></main>`;
 }
@@ -726,13 +735,77 @@ const authErr = e => ({ 'auth/invalid-credential': 'Wrong email or password.', '
   'auth/unauthorized-domain': 'This site isn’t authorised in Firebase yet.', 'auth/operation-not-allowed': 'This sign-in method isn’t turned on in Firebase yet.',
   'auth/too-many-requests': 'Too many attempts. Please wait a minute.', 'auth/network-request-failed': 'No connection. Check your internet.' }[e?.code] || 'Sign-in failed. Please try again.');
 
+
+/* ================= SUPER ADMIN ================= */
+async function touchProfile(u) {
+  const k = 'sm-seen-' + u.uid; const t = Date.now();
+  if (+ls.get(k) > t - 6 * 3600e3) return; ls.set(k, String(t));
+  const created = Date.parse(u.metadata?.creationTime || '') || t;
+  setDoc(doc(db, 'users', u.uid), { name: u.displayName || '', email: u.email || '', provider: (u.providerData?.[0]?.providerId || 'password'), createdAt: created, lastSeen: t }, { merge: true }).catch(e => console.warn('profile', e));
+}
+async function loadAdmin() {
+  closeWedding(); view = 'admin'; adminData = null; render();
+  try {
+    const [ws, us] = await Promise.all([getDocs(collection(db, 'weddings')), getDocs(collection(db, 'users'))]);
+    const weds = ws.docs.map(d => ({ id: d.id, ...d.data() }));
+    const users = us.docs.map(d => ({ id: d.id, ...d.data() }));
+    const cnt = q => getCountFromServer(q).then(s => s.data().count).catch(() => null);
+    for (let i = 0; i < weds.length; i += 8) {
+      await Promise.all(weds.slice(i, i + 8).map(async w => {
+        const c = n => collection(db, 'weddings', w.id, n);
+        [w.nEvents, w.nGuests, w.nReplies, w.nVendors, w.nGifts] = await Promise.all([cnt(c('events')), cnt(c('guests')), cnt(query(c('rsvp'), where('respondedAt', '!=', null))), cnt(c('vendors')), cnt(c('gifts'))]);
+      }));
+    }
+    adminData = { weddings: weds, users, at: Date.now() };
+  } catch (e) { console.error(e); adminData = { error: e.code === 'permission-denied' ? 'The database rules don’t give this account admin access yet.' : 'Couldn’t load admin data — check your connection.' }; }
+  if (view === 'admin') render();
+}
+const tsOf = v => typeof v === 'number' ? v : v?.seconds ? v.seconds * 1000 : Date.parse(v || '') || 0;
+const ago = t => { if (!t) return '—'; const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
+function weekBars(times, label) {
+  const wk = 7 * 864e5, now = Date.now(); const n = 8; const b = Array(n).fill(0);
+  times.forEach(t => { const i = Math.floor((now - t) / wk); if (t && i >= 0 && i < n) b[n - 1 - i]++; });
+  const m = Math.max(1, ...b);
+  return `<div class="bars" role="img" aria-label="${esc(label)}: ${b.join(', ')}">${b.map((v, i) => `<div class="bar"><span>${v || ''}</span><i style="height:${v / m * 100}%"></i><small>${i === n - 1 ? 'this wk' : (n - 1 - i) + 'w'}</small></div>`).join('')}</div>`;
+}
+function adminList() {
+  const q = adminQ.trim().toLowerCase(); const D = adminData;
+  if (adminTab === 'users') {
+    const l = D.users.filter(u => !q || ((u.name || '') + ' ' + (u.email || '')).toLowerCase().includes(q)).sort((a, b) => tsOf(b.createdAt) - tsOf(a.createdAt));
+    return l.length ? `<div class="list">${l.map(u => { const n = D.weddings.filter(w => (w.memberIds || []).includes(u.id)).length; return `<div class="row"><div class="main"><div class="t">${esc(u.name || u.email || 'User')}</div><div class="m">${esc(u.email || '')} · ${esc((u.provider || '').replace('.com', ''))}</div><div class="m">Joined ${esc(ago(tsOf(u.createdAt)))} · last seen ${esc(ago(tsOf(u.lastSeen)))} · ${n} wedding${n == 1 ? '' : 's'}</div></div></div>`; }).join('')}</div>` : '<div class="empty">No users match.</div>';
+  }
+  const l = D.weddings.filter(w => !q || (couple(w) + ' ' + Object.values(w.members || {}).map(m => (m.email || '') + ' ' + (m.name || '')).join(' ')).toLowerCase().includes(q)).sort((a, b) => tsOf(b.createdAt) - tsOf(a.createdAt));
+  return l.length ? `<div class="list">${l.map(w => { const owner = (w.members || {})[w.ownerId] || {}; return `<button class="row" data-act="admin-open" data-id="${esc(w.id)}"><div class="main"><div class="t">${esc(couple(w))}</div><div class="m">${w.date ? esc(fmtD(w.date, { day: 'numeric', month: 'short', year: 'numeric' })) : 'Date not set'} · owner ${esc(owner.email || owner.name || '—')}</div><div class="m">${(w.memberIds || []).length} family · ${w.nGuests ?? '?'} guest families · ${w.nReplies ?? '?'} replies · ${w.nVendors ?? '?'} vendors · ${w.nGifts ?? '?'} gifts</div><div class="m">Created ${esc(ago(tsOf(w.createdAt)))}</div></div><span aria-hidden="true">›</span></button>`; }).join('')}</div>` : '<div class="empty">No weddings match.</div>';
+}
+function vAdmin() {
+  const top = `<header class="hero small">${toran()}<div class="top"><button class="iconbtn" data-act="admin-exit">‹ My weddings</button><button class="iconbtn" data-act="admin">Refresh</button></div><h1>Super admin</h1><div class="sub">Everything on Shubh Muhurat${adminData?.at ? ' · updated ' + new Date(adminData.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : ''}</div></header>`;
+  if (!adminData) return top + '<main><div class="empty">Loading all weddings and users…</div></main>';
+  if (adminData.error) return top + `<main><div class="empty">${esc(adminData.error)}</div></main>`;
+  const { weddings: ws, users: us } = adminData; const now = Date.now(); const day = 864e5;
+  const fam = new Set(ws.flatMap(w => w.memberIds || [])).size;
+  const s = k => sum(ws, w => w[k]);
+  const upcoming = ws.filter(w => { const d = daysTo(w.date); return d != null && d >= 0 && d <= 90; }).sort((a, b) => a.date.localeCompare(b.date));
+  const newU = x => us.filter(u => now - tsOf(u.createdAt) < x * day).length;
+  const active = us.filter(u => now - tsOf(u.lastSeen) < 7 * day).length;
+  return top + `<main>
+  <div class="stats">${stat(ws.length, 'weddings registered')}${stat(us.length, 'user accounts')}${stat(fam, 'family members in weddings')}${stat(active, 'users active this week')}</div>
+  <div class="stats sec">${stat(s('nGuests'), 'guest families added')}${stat(s('nReplies'), 'online RSVP replies')}${stat(s('nVendors'), 'vendors &amp; expenses')}${stat(s('nGifts'), 'gifts recorded')}</div>
+  <section class="sec"><h2>New sign-ups</h2><p class="note">${newU(7)} in the last 7 days · ${newU(30)} in the last 30 days</p>${weekBars(us.map(u => tsOf(u.createdAt)), 'Sign-ups per week')}</section>
+  <section class="sec"><h2>Weddings created</h2>${weekBars(ws.map(w => tsOf(w.createdAt)), 'Weddings created per week')}</section>
+  ${upcoming.length ? `<section class="sec"><h2>Weddings in the next 90 days</h2><div class="list">${upcoming.map(w => `<button class="row" data-act="admin-open" data-id="${esc(w.id)}"><div class="when"><b>${pd(w.date).getDate()}</b><small>${esc(pd(w.date).toLocaleDateString('en-IN', { month: 'short' }))}</small></div><div class="main"><div class="t">${esc(couple(w))}</div><div class="m">in ${daysTo(w.date)} days · ${w.nGuests ?? '?'} guest families</div></div></button>`).join('')}</div></section>` : ''}
+  <section class="sec"><div class="chips">${chip('admin-tab', 'weddings', adminTab, `Weddings (${ws.length})`)}${chip('admin-tab', 'users', adminTab, `Users (${us.length})`)}</div>
+  <input class="search" id="adminsearch" type="search" placeholder="Search couple, name or email" value="${esc(adminQ)}">
+  <div id="adminlist">${adminList()}</div>
+  <p class="note">Tap a wedding to open it read-only. Users appear here after they next open the app.</p></section></main>`;
+}
+
 /* ================= shell ================= */
 function sheet(t, html) { $('#sh-t').textContent = t; $('#sh-b').innerHTML = html; $('#sheet').hidden = false; $('.panel').scrollTop = 0; }
 function close() { $('#sheet').hidden = true; $('#sh-b').innerHTML = ''; }
 function render() {
   if (!db) return;
   const app = $('#app'); document.body.classList.toggle('in-app', view === 'app');
-  if (view !== 'app') { app.dataset.v = view; app.innerHTML = view === 'auth' ? vAuth() : view === 'picker' ? vPicker() : '<main><p class="note" style="padding-top:40vh;text-align:center">Loading…</p></main>'; return; }
+  if (view !== 'app') { app.dataset.v = view; app.innerHTML = view === 'admin' ? vAdmin() : view === 'auth' ? vAuth() : view === 'picker' ? vPicker() : '<main><p class="note" style="padding-top:40vh;text-align:center">Loading…</p></main>'; return; }
   const tab = route.tab, page = route.page;
   document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === tab));
   const key = tab + '/' + (page || '') + '/' + (route.id || '');
@@ -743,6 +816,7 @@ function render() {
   app.dataset.v = key;
   app.innerHTML = page === 'event' ? vEvent(route.id) : page === 'vendor' ? vVendor(route.id) : page === 'gifts' ? vGifts() : page === 'lenadena' ? vLenaDena() : page === 'rooms' ? vRooms() : page === 'tasks' ? vTasks()
     : tab === 'events' ? vEvents() : tab === 'guests' ? vGuests() : tab === 'money' ? vMoney() : tab === 'more' ? vMore() : vHome();
+  if (ro) app.insertAdjacentHTML('afterbegin', `<div class="robar">Admin view · read-only · ${esc(couple())}<button data-act="admin">Back to admin</button></div>`);
   if (y) scrollTo(0, y);
 }
 async function copy(txt, ok) {
@@ -766,6 +840,10 @@ document.addEventListener('click', e => {
     case 'forgot': { const em = $('#f-auth [name=email]')?.value.trim(); if (!em) { toast('Type your email above first.'); return; } sendPasswordResetEmail(auth, em).then(() => toast('Password reset email sent.')).catch(err => toast(authErr(err))); break; }
     case 'signout': close(); ls.set('sm-wedding', null); signOut(auth); break;
     case 'open': openWedding(id); break;
+    case 'admin': if (!isAdmin()) return; close(); loadAdmin(); break;
+    case 'admin-open': openWedding(id, true); break;
+    case 'admin-tab': adminTab = D.v; render(); break;
+    case 'admin-exit': adminData = null; view = weddings.length ? 'picker' : 'picker'; render(); break;
     case 'switch': close(); ls.set('sm-wedding', null); closeWedding(); view = 'picker'; render(); break;
     case 'settings': formSettings(); break;
     case 'seed': el.disabled = true; seedBatch(wid).catch(fail); break;
@@ -824,7 +902,7 @@ document.addEventListener('click', e => {
     case 'delacct':
       if (weddings.some(w => w.ownerId === user.uid)) { toast('Delete the weddings you own first (Settings → Delete this wedding).'); return; }
       if (!el.dataset.armed) { el.dataset.armed = '1'; el.textContent = 'Tap again to delete account'; return; }
-      (async () => { try { for (const w of weddings) await leaveWedding(w.id, true); await deleteUser(user); close(); toast('Account deleted'); }
+      (async () => { try { for (const w of weddings) await leaveWedding(w.id, true); await deleteDoc(doc(db, 'users', user.uid)).catch(() => {}); await deleteUser(user); close(); toast('Account deleted'); }
         catch (err) { toast(err.code === 'auth/requires-recent-login' ? 'For safety, sign out, sign in again, then delete.' : 'Couldn’t delete the account.'); } })();
       break;
     case 'del': {
@@ -852,6 +930,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   if (e.target.id === 'gsearch') { gq = e.target.value; $('#glist').innerHTML = guestDyn().list; }
   if (e.target.id === 'giftsearch') { giftQ = e.target.value; $('#giftlist').innerHTML = giftList(); }
+  if (e.target.id === 'adminsearch') { adminQ = e.target.value; const l = $('#adminlist'); if (l) l.innerHTML = adminList(); }
   if (e.target.id === 'cisearch') ciList(e.target.dataset.e, e.target.value);
 });
 document.addEventListener('change', async e => {
@@ -873,6 +952,7 @@ document.addEventListener('submit', async e => {
     }
     if (f.id === 'f-new') { await createWedding(g('a'), g('b'), g('date'), d.has('tpl')); return; }
     if (f.id === 'f-join') { await joinWedding(g('code')); return; }
+    if (ro) { toast('Admin view is read-only.'); close(); return; }
     if (f.id === 'f-event') {
       const map = g('map'); const obj = { ...(S.events[id] || { steps: [], exp: [] }), name: g('name'), date: g('date'), time: g('time'), venue: g('venue'), map: /^https:\/\//.test(map) ? map : '', dress: g('dress'), notes: g('notes'), order: S.events[id]?.order ?? Object.keys(S.events).length };
       put('events', id, obj); syncRsvps({ ...S.events, [id]: obj });

@@ -119,6 +119,14 @@ body:not(.in-app) nav.tabs{display:none}body:not(.in-app){padding-bottom:0}
 .wa.big{display:block;text-align:center;font-size:17px;padding:14px;border-radius:14px;margin:8px 0}
 .row .main a{color:var(--on)}
 button:disabled{opacity:.5}
+
+.robar{position:sticky;top:0;z-index:6;display:flex;gap:10px;align-items:center;justify-content:space-between;background:#1e5fa8;color:#fff;font-size:14px;font-weight:600;padding:8px max(4vw,14px);padding-top:calc(8px + env(safe-area-inset-top))}
+.robar button{background:#fff;color:#1e5fa8;border:0;border-radius:999px;min-height:34px;padding:0 12px;font-weight:700;font-size:13px;flex:none}
+body.ro .fab{display:none}
+.bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;align-items:end;height:140px;margin-top:8px}
+.bar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:2px}
+.bar i{display:block;width:100%;min-height:2px;background:linear-gradient(180deg,var(--gold),#ff7a00);border-radius:6px 6px 2px 2px}
+.bar span{font-size:13px;font-weight:700}.bar small{font-size:11px;color:var(--mute);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -132,6 +140,6 @@ button:disabled{opacity:.5}
 </nav>
 <div id="sheet" class="sheet" hidden><div class="scrim" data-act="close"></div><div class="panel" role="dialog" aria-modal="true" aria-labelledby="sh-t"><header><h2 id="sh-t"></h2><button class="btn alt sm" data-act="close">Close</button></header><div id="sh-b"></div></div></div>
 <div id="toast" hidden></div>
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>
