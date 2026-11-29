@@ -30,7 +30,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .hero{background:radial-gradient(120% 90% at 50% 0,#9b1835,var(--mar) 55%,var(--mar2));color:#fff6e8;padding:calc(env(safe-area-inset-top) + 0px) max(5vw,18px) 22px;position:relative;overflow:hidden}
-.toran{display:block;width:calc(100% + 10vw + 36px);margin-inline:calc(-5vw - 18px);height:62px}
+.toran{display:block;width:calc(100% + 10vw + 36px);margin-inline:calc(-5vw - 18px);height:62px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2240%22%20height%3D%2262%22%20viewBox%3D%220%200%2040%2062%22%3E%3Cpath%20d%3D%22M0%207%20Q10%2010%2020%209%20T40%207%22%20stroke%3D%22%23f4c430%22%20stroke-width%3D%222.2%22%20fill%3D%22none%22%2F%3E%3Ccircle%20cx%3D%2210%22%20cy%3D%2214.0%22%20r%3D%225.6%22%20fill%3D%22%23ffb300%22%2F%3E%3Ccircle%20cx%3D%228.5%22%20cy%3D%2212.5%22%20r%3D%221.8%22%20fill%3D%22%23ffe082%22%20opacity%3D%22.8%22%2F%3E%3Ccircle%20cx%3D%2210%22%20cy%3D%2224.5%22%20r%3D%225.6%22%20fill%3D%22%23ff8f00%22%2F%3E%3Ccircle%20cx%3D%228.5%22%20cy%3D%2223.0%22%20r%3D%221.8%22%20fill%3D%22%23ffe082%22%20opacity%3D%22.8%22%2F%3E%3Ccircle%20cx%3D%2210%22%20cy%3D%2235.0%22%20r%3D%225.6%22%20fill%3D%22%23ffb300%22%2F%3E%3Ccircle%20cx%3D%228.5%22%20cy%3D%2233.5%22%20r%3D%221.8%22%20fill%3D%22%23ffe082%22%20opacity%3D%22.8%22%2F%3E%3Ccircle%20cx%3D%2210%22%20cy%3D%2243.5%22%20r%3D%222.4%22%20fill%3D%22%23d32f2f%22%2F%3E%3Cpath%20d%3D%22M30%209q7%2013%200%2025q-7-12%200-25z%22%20fill%3D%22%232f7d32%22%2F%3E%3Cpath%20d%3D%22M30%2011v20%22%20stroke%3D%22%238bc34a%22%20stroke-width%3D%22.8%22%2F%3E%3C%2Fsvg%3E") repeat-x 0 0/40px 62px}
 .hero .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:4px}
 .hero .sync{font-size:13px;opacity:.8}
 .iconbtn{background:#ffffff22;border:1px solid #ffffff44;color:#fff;border-radius:999px;min-height:40px;padding:0 14px;font-size:14px}
@@ -132,8 +132,7 @@ const pd=s=>{if(!s)return null;const[a,b,c]=s.split('-').map(Number);return new 
 const fmtD=(s,o={weekday:'long',day:'numeric',month:'long',year:'numeric'})=>{const d=pd(s);return d?d.toLocaleDateString('en-IN',o):''};
 const fmtT=t=>{if(!t)return'';let[h,m]=t.split(':').map(Number);const ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+String(m).padStart(2,'0')+' '+ap};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,3000)};
-function toran(){let s='<svg class="toran" viewBox="0 0 400 62" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="M-5 7 Q100 15 200 7 T405 7" stroke="#f4c430" stroke-width="2.2" fill="none"/>';
- for(let i=0;i<20;i++){const x=10+i*20;if(i%2){s+=`<path d="M${x} 9q7 13 0 25q-7-12 0-25z" fill="#2f7d32"/>`}else{const n=i%4===0?4:3;for(let j=0;j<n;j++)s+=`<circle cx="${x}" cy="${14+j*10.5}" r="5.6" fill="${j%2?'#ff8f00':'#ffb300'}"/>`;s+=`<circle cx="${x}" cy="${12+n*10.5}" r="2.4" fill="#d32f2f"/>`}}return s+'</svg>'}
+function toran(){return '<div class="toran" aria-hidden="true"></div>'}
 const p=new URLSearchParams(location.search),w=p.get('w'),t=p.get('t');
 const fail=m=>{$('#app').innerHTML=`<header class="hero small">${toran()}<div class="top"><span class="brand">Shubh Muhurat</span></div><h1>Invitation not found</h1></header><main><div class="card">${m}</div></main>`};
 let D=null,ans={};

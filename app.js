@@ -117,16 +117,7 @@ async function syncRsvps(evMap = S.events, w = W) {
 }
 
 /* ---------- rendering ---------- */
-function toran() {
-  let s = '<svg class="toran" viewBox="0 0 400 62" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="M-5 7 Q100 15 200 7 T405 7" stroke="#f4c430" stroke-width="2.2" fill="none"/>';
-  for (let i = 0; i < 20; i++) {
-    const x = 10 + i * 20;
-    if (i % 2) s += `<path d="M${x} 9q7 13 0 25q-7-12 0-25z" fill="#2f7d32"/><path d="M${x} 11v20" stroke="#8bc34a" stroke-width=".8"/>`;
-    else { const n = i % 4 === 0 ? 4 : 3; for (let j = 0; j < n; j++) s += `<circle cx="${x}" cy="${14 + j * 10.5}" r="5.6" fill="${j % 2 ? '#ff8f00' : '#ffb300'}"/><circle cx="${x - 1.5}" cy="${12.5 + j * 10.5}" r="1.8" fill="#ffe082" opacity=".8"/>`;
-      s += `<circle cx="${x}" cy="${12 + n * 10.5}" r="2.4" fill="#d32f2f"/>`; }
-  }
-  return s + '</svg>';
-}
+function toran() { return '<div class="toran" aria-hidden="true"></div>'; }
 function hero(title, small, bare) {
   return `<header class="hero ${small ? 'small' : ''}">${toran()}<div class="top"><span class="brand">Shubh Muhurat</span>${bare ? '' : '<button class="iconbtn" data-act="settings">Settings</button>'}</div>${title}</header>`;
 }
