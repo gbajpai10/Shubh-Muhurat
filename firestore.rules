@@ -1,0 +1,78 @@
+rules_version = '2';
+// Shubh Muhurat — Firestore security rules.
+// Paste this whole file into Firebase console → Firestore Database → Rules → Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function wedding(wid) { return get(/databases/$(database)/documents/weddings/$(wid)).data; }
+    function memberOf(wid) {
+      return signedIn() && exists(/databases/$(database)/documents/weddings/$(wid))
+        && request.auth.uid in wedding(wid).memberIds;
+    }
+
+    match /weddings/{wid} {
+      function isMember() { return signedIn() && request.auth.uid in resource.data.memberIds; }
+
+      // A signed-in person joining with the current invite code: may only add themself as an editor.
+      function joining() {
+        let before = resource.data;
+        let after = request.resource.data;
+        return signedIn()
+          && !(request.auth.uid in before.memberIds)
+          && after.diff(before).affectedKeys().hasOnly(['memberIds', 'members', 'joinAttempt'])
+          && after.joinAttempt == before.joinCode
+          && after.memberIds.hasAll(before.memberIds)
+          && after.memberIds.size() == before.memberIds.size() + 1
+          && request.auth.uid in after.memberIds
+          && after.members.diff(before.members).affectedKeys().hasOnly([request.auth.uid])
+          && after.members[request.auth.uid].role == 'editor';
+      }
+
+      allow read: if isMember();
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.joinCode is string
+        && request.resource.data.joinCode.size() >= 8;
+      allow update: if (isMember()
+          && request.resource.data.ownerId == resource.data.ownerId
+          && resource.data.ownerId in request.resource.data.memberIds
+          && request.resource.data.joinCode is string
+          && request.resource.data.joinCode.size() >= 8)
+        || joining();
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+
+      // Planner data: family members only.
+      match /{col}/{id} {
+        allow read, write: if col in ['events', 'guests', 'vendors', 'tasks'] && memberOf(wid);
+      }
+
+      // One document per invited guest, opened by the unguessable token in their RSVP link.
+      match /rsvp/{token} {
+        allow get: if true;
+        allow list, create, delete: if memberOf(wid);
+        allow update: if memberOf(wid) || guestReply();
+
+        function guestReply() {
+          let d = request.resource.data;
+          return d.diff(resource.data).affectedKeys().hasOnly(['rsvp', 'count', 'food', 'note', 'respondedAt'])
+            && d.rsvp is map && d.rsvp.size() <= 40
+            && d.count is int && d.count >= 0 && d.count <= 50
+            && d.food in ['veg', 'jain', 'nonveg']
+            && d.note is string && d.note.size() <= 400
+            && d.respondedAt == request.time;
+        }
+      }
+    }
+
+    // Invite codes → wedding id. Readable one code at a time (no listing), so codes can't be enumerated.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if request.resource.data.keys().hasOnly(['weddingId'])
+        && memberOf(request.resource.data.weddingId);
+      allow delete: if signedIn() && (!exists(/databases/$(database)/documents/weddings/$(resource.data.weddingId))
+        || memberOf(resource.data.weddingId));
+    }
+  }
+}
