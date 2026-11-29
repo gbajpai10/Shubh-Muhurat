@@ -10,7 +10,7 @@ A free, mobile-first planner for Indian weddings. Couples create an account, set
 - **Checklist:** 33 starter tasks from muhurat to shagun envelopes, with due dates and who's handling each one
 - **Family access:** share an invite code. Every member can edit, and everyone sees the same data live.
 
-Live app: **https://exploregopu.github.io/Shubh-Muhurat/**
+Live app: **https://gbajpai10.github.io/Shubh-Muhurat/**
 
 ---
 
@@ -24,7 +24,7 @@ Live app: **https://exploregopu.github.io/Shubh-Muhurat/**
 1. Left menu → **Build → Authentication → Get started**.
 2. **Sign-in method** tab → enable **Email/Password** → Save.
 3. **Add new provider → Google** → enable it, pick a support email → Save.
-4. **Settings** tab → **Authorized domains** → **Add domain** → `exploregopu.github.io`.
+4. **Settings** tab → **Authorized domains** → **Add domain** → `gbajpai10.github.io`.
 
 ### 3. Create the database
 1. Left menu → **Build → Firestore Database → Create database**.
