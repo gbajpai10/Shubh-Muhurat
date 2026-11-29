@@ -122,6 +122,7 @@ body{padding-bottom:0}
 <body>
 <div id="app"><main><p class="note" style="padding-top:40vh;text-align:center">Loading your invitation…</p></main></div>
 <div id="toast" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="module">
 import { firebaseConfig } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
@@ -139,9 +140,9 @@ let D=null,ans={};
 function render(done){
  const evs=D.events||[];
  let h=`<header class="hero">${toran()}<div class="top"><span class="brand">Shubh Muhurat</span></div><div class="sub" style="margin-top:12px">Namaste ${esc(D.name)} ji 🙏 You are invited to the wedding of</div><h1>${esc(D.couple)}</h1>${D.date?`<div class="sub">${esc(fmtD(D.date))}</div>`:''}</header><main>`;
- if(done){h+=`<div class="thanks"><h2>Dhanyavaad!</h2><p>Your reply has been sent to the family.</p><button class="btn alt" id="again">Change my reply</button></div></main>`;$('#app').innerHTML=h;$('#again').onclick=()=>render(false);return}
+ if(done){h+=`<div class="thanks"><h2>Dhanyavaad!</h2><p>Your reply has been sent to the family.</p>${Object.values(D.rsvp||{}).some(v=>v==='yes'||v==='maybe')?`<div class="card" style="text-align:center"><b>Your entry pass</b><p class="note">Show this at the venue so the family can check you in.</p><div id="qr" style="display:flex;justify-content:center;background:#fff;padding:12px;border-radius:12px"></div></div>`:''}<button class="btn alt" id="again">Change my reply</button></div></main>`;$('#app').innerHTML=h;$('#again').onclick=()=>render(false);drawQR();return}
  if(!evs.length)h+=`<div class="card">The family hasn’t added function details yet. Please check back soon.</div>`;
- h+=evs.map(e=>`<div class="ev"><h3>${esc(e.name)}</h3><div class="m">${esc([fmtD(e.date,{weekday:'short',day:'numeric',month:'short'}),fmtT(e.time)].filter(Boolean).join(' · ')||'Date to be announced')}</div>${e.venue?`<div class="m">${esc(e.venue)}</div>`:''}${e.dress?`<div class="m">Dress: ${esc(e.dress)}</div>`:''}<div class="seg" role="group" aria-label="Will you attend ${esc(e.name)}?">${[['yes','Yes'],['maybe','Maybe'],['no','No']].map(([v,l])=>`<button type="button" data-e="${esc(e.id)}" data-v="${v}" class="${ans[e.id]===v?'on':''}" aria-pressed="${ans[e.id]===v}">${l}</button>`).join('')}</div></div>`).join('');
+ h+=evs.map(e=>`<div class="ev"><h3>${esc(e.name)}</h3><div class="m">${esc([fmtD(e.date,{weekday:'short',day:'numeric',month:'short'}),fmtT(e.time)].filter(Boolean).join(' · ')||'Date to be announced')}</div>${e.venue?`<div class="m">${esc(e.venue)}</div>`:''}${e.dress?`<div class="m">Dress: ${esc(e.dress)}</div>`:''}${/^https:\/\//.test(e.map||'')?`<div class="m"><a href="${esc(e.map)}" target="_blank" rel="noopener">Open in Maps</a></div>`:''}${(e.flow||[]).length?`<details style="margin-top:6px"><summary class="m">What happens</summary>${e.flow.map(([t,x])=>`<div class="m">${t?esc(fmtT(t))+' — ':''}${esc(x)}</div>`).join('')}</details>`:''}<div class="seg" role="group" aria-label="Will you attend ${esc(e.name)}?">${[['yes','Yes'],['maybe','Maybe'],['no','No']].map(([v,l])=>`<button type="button" data-e="${esc(e.id)}" data-v="${v}" class="${ans[e.id]===v?'on':''}" aria-pressed="${ans[e.id]===v}">${l}</button>`).join('')}</div></div>`).join('');
  if(evs.length)h+=`<form id="f" class="card"><div class="two"><label class="fld"><span>How many people?</span><input name="count" type="number" min="0" max="50" inputmode="numeric" value="${esc(D.count??1)}"></label><label class="fld"><span>Food</span><select name="food">${[['veg','Veg'],['jain','Jain'],['nonveg','Non-veg']].map(([k,v])=>`<option value="${k}" ${D.food===k?'selected':''}>${v}</option>`).join('')}</select></label></div><label class="fld"><span>Message for the family (optional)</span><textarea name="note" maxlength="400" style="min-height:80px">${esc(D.note||'')}</textarea></label><div class="actions"><button class="btn">Send my reply</button></div></form>`;
  h+='<p class="foot">Made with Shubh Muhurat · <a href="privacy.html">Privacy</a></p></main>';
  $('#app').innerHTML=h;
@@ -154,6 +155,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
  btn.disabled=true;
  try{await updateDoc(doc(db,'weddings',w,'rsvp',t),{rsvp,count,food:String(d.get('food')),note:String(d.get('note')||'').slice(0,400),respondedAt:serverTimestamp()});D={...D,rsvp,count,food:String(d.get('food')),note:String(d.get('note')||'')};render(true);scrollTo(0,0)}
  catch(err){console.error(err);toast('Couldn’t send — please check your connection and try again.');btn.disabled=false}});
+function drawQR(){const el=$('#qr');if(!el||typeof qrcode==='undefined')return;const q=qrcode(0,'M');q.addData(new URL('./?checkin='+encodeURIComponent(w)+'~'+encodeURIComponent(t),location.href).href);q.make();el.innerHTML=q.createSvgTag({cellSize:5,margin:2,scalable:true});const s=el.querySelector('svg');if(s){s.style.width='220px';s.style.height='220px'}}
 let db;
 if(!w||!t||firebaseConfig.apiKey.startsWith('PASTE'))fail('This invitation link looks incomplete. Please ask the family to send it again.');
 else{db=getFirestore(initializeApp(firebaseConfig));

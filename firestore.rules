@@ -45,7 +45,7 @@ service cloud.firestore {
 
       // Planner data: family members only.
       match /{col}/{id} {
-        allow read, write: if col in ['events', 'guests', 'vendors', 'tasks'] && memberOf(wid);
+        allow read, write: if col in ['events', 'guests', 'vendors', 'tasks', 'payments', 'gifts', 'lenadena', 'photos'] && memberOf(wid);
       }
 
       // One document per invited guest, opened by the unguessable token in their RSVP link.
