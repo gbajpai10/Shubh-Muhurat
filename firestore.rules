@@ -1,5 +1,6 @@
 rules_version = '2';
-// Shubh Muhurat — Firestore security rules.
+// Firestore security rules for the shared Firebase project: Shubh Muhurat AND Duely.
+// The same file lives in both repos; keep them identical.
 // Paste this whole file into Firebase console → Firestore Database → Rules → Publish.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -86,6 +87,60 @@ service cloud.firestore {
         && memberOf(request.resource.data.weddingId);
       allow delete: if signedIn() && (!exists(/databases/$(database)/documents/weddings/$(resource.data.weddingId))
         || memberOf(resource.data.weddingId));
+    }
+
+    // ================= Duely (fee tracking) =================
+    function dkBiz(bid) { return get(/databases/$(database)/documents/dk_biz/$(bid)).data; }
+    function dkMember(bid) {
+      return signedIn() && exists(/databases/$(database)/documents/dk_biz/$(bid))
+        && request.auth.uid in dkBiz(bid).memberIds;
+    }
+
+    match /dk_biz/{bid} {
+      function isMember() { return signedIn() && request.auth.uid in resource.data.memberIds; }
+      // Staff joining with the current code: may only add themself, as staff.
+      function joining() {
+        let before = resource.data;
+        let after = request.resource.data;
+        return signedIn()
+          && !(request.auth.uid in before.memberIds)
+          && after.diff(before).affectedKeys().hasOnly(['memberIds', 'team', 'joinAttempt'])
+          && after.joinAttempt == before.joinCode
+          && after.memberIds.hasAll(before.memberIds)
+          && after.memberIds.size() == before.memberIds.size() + 1
+          && request.auth.uid in after.memberIds
+          && after.team.diff(before.team).affectedKeys().hasOnly([request.auth.uid])
+          && after.team[request.auth.uid].role == 'staff';
+      }
+      allow read: if isMember() || isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.joinCode is string
+        && request.resource.data.joinCode.size() >= 8;
+      allow update: if (isMember()
+          && request.resource.data.ownerId == resource.data.ownerId
+          && resource.data.ownerId in request.resource.data.memberIds
+          && request.resource.data.joinCode is string
+          && request.resource.data.joinCode.size() >= 8
+          && (request.auth.uid == resource.data.ownerId
+              || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberIds', 'team', 'ownerId', 'joinCode'])))
+        || joining();
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+
+      match /{col}/{id} {
+        allow read: if col in ['members', 'payments', 'logs'] && (dkMember(bid) || isAdmin());
+        allow write: if col in ['members', 'payments', 'logs'] && dkMember(bid);
+      }
+    }
+
+    // Staff codes → business id. Readable one code at a time, never listed.
+    match /dk_invites/{code} {
+      allow get: if signedIn();
+      allow create: if request.resource.data.keys().hasOnly(['bizId'])
+        && signedIn() && dkBiz(request.resource.data.bizId).ownerId == request.auth.uid;
+      allow delete: if signedIn() && (!exists(/databases/$(database)/documents/dk_biz/$(resource.data.bizId))
+        || dkBiz(resource.data.bizId).ownerId == request.auth.uid);
     }
   }
 }
