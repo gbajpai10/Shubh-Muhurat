@@ -10,7 +10,7 @@ A free, mobile-first planner for Indian weddings. Couples create an account, set
 - **Checklist:** 33 starter tasks from muhurat to shagun envelopes, with due dates and who's handling each one
 - **Family access:** share an invite code. Every member can edit, and everyone sees the same data live.
 
-Live app: **https://exploregopu.github.io/shubh-muhurat/**
+Live app: **https://exploregopu.github.io/Shubh-Muhurat/**
 
 ---
 
