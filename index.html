@@ -127,6 +127,7 @@ body.ro .fab{display:none}
 .bar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:2px}
 .bar i{display:block;width:100%;min-height:2px;background:linear-gradient(180deg,var(--gold),#ff7a00);border-radius:6px 6px 2px 2px}
 .bar span{font-size:13px;font-weight:700}.bar small{font-size:11px;color:var(--mute);white-space:nowrap}
+.actions .btn.sm{flex:none;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -140,6 +141,7 @@ body.ro .fab{display:none}
 </nav>
 <div id="sheet" class="sheet" hidden><div class="scrim" data-act="close"></div><div class="panel" role="dialog" aria-modal="true" aria-labelledby="sh-t"><header><h2 id="sh-t"></h2><button class="btn alt sm" data-act="close">Close</button></header><div id="sh-b"></div></div></div>
 <div id="toast" hidden></div>
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
 </body>
 </html>

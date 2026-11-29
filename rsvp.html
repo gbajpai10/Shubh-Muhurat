@@ -161,5 +161,6 @@ if(!w||!t||firebaseConfig.apiKey.startsWith('PASTE'))fail('This invitation link 
 else{db=getFirestore(initializeApp(firebaseConfig));
  getDoc(doc(db,'weddings',w,'rsvp',t)).then(s=>{if(!s.exists()){fail('This invitation link is no longer valid. Please ask the family to send it again.');return}D=s.data();ans={...(D.rsvp||{})};render(!!D.respondedAt)}).catch(e=>{console.error(e);fail('We couldn’t load this invitation. Please check your connection and reload.')})}
 </script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
 </body>
 </html>
